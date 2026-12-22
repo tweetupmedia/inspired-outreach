@@ -52,7 +52,7 @@ export default async function Infrastructure() {
   const envOn = process.env.SENDING_ENABLED === "true";
   const switchOn = (await getSetting("sending_switch", "off")) === "on";
   const senders = await getSetting("sender_names", "");
-  const autoOn = (await getSetting("auto_enrich", "off")) === "on";
+  const autoOn = (await getSetting("auto_enrich", "on")) === "on";
   const autoMax = await getSetting("auto_enrich_max", "6");
 
   return (

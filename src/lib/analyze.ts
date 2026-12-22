@@ -202,7 +202,7 @@ export async function findBuyers(accountId: string, domain: string, analysisId: 
     }
   }
 
-  if ((await getSetting("auto_enrich", "off")) !== "on") return;
+  if ((await getSetting("auto_enrich", "on")) !== "on") return;
   const cap = Number(await getSetting("auto_enrich_max", "6")) || 0;
   const fresh = await db.option.findMany({ where: { analysisId }, orderBy: { rank: "asc" } });
   const pick: string[] = [];
