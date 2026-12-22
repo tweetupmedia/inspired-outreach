@@ -1,0 +1,204 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Partner product the agency can pitch. Products in the same conflictGroup are never pitched together.
+model Product {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  category      String
+  conflictGroup String
+  solves        String
+  bestFit       String
+  buyers        String
+  triggers      String
+  active        Boolean  @default(true)
+  own           Boolean  @default(false)
+  domainStem    String?  // word used for lookalike sending domains, e.g. "aircall" -> getaircall.com
+  options       Option[]
+  domains       SendingDomain[]
+  campaigns     Campaign[]
+}
+
+model Account {
+  id         String     @id @default(cuid())
+  name       String
+  domain     String?
+  context    String?    // free-text context the rep typed
+  createdAt  DateTime   @default(now())
+  analyses   Analysis[]
+  contacts   Contact[]
+  plans      Plan[]
+}
+
+model Analysis {
+  id          String   @id @default(cuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  status      String   @default("running") // running | done | failed
+  error       String?
+  summary     String?
+  research    String?  // raw research notes from the web step
+  signals     Json?    // [{label, detail, date, sourceUrl}]
+  createdAt   DateTime @default(now())
+  options     Option[]
+}
+
+// One proposed outreach option = product + score + who + draft sequence.
+model Option {
+  id             String   @id @default(cuid())
+  analysisId     String
+  analysis       Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id])
+  rank           Int
+  scoreTotal     Int
+  scoreTrigger   Int
+  scoreIcp       Int
+  scoreBuyer     Int
+  scoreBlocker   Int
+  rationale      String
+  triggerConfirmed Boolean @default(true)
+  personas       String[]
+  contactIds     String[] // buyers matched to this product's personas, pre-selected on the plan
+  steps          Json     // [{dayOffset, subject, body}]
+  plans          Plan[]
+}
+
+model Contact {
+  id          String   @id @default(cuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  apolloId    String?
+  firstName   String
+  lastName    String?
+  title       String?
+  email       String?
+  emailStatus String?
+  linkedin    String?
+  needsEnrichment Boolean @default(true)
+  optedOut    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  enrollments Enrollment[]
+  @@unique([accountId, apolloId])
+}
+
+// The rep's chosen option, edited and approved. Approval creates a campaign.
+model Plan {
+  id          String   @id @default(cuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  optionId    String
+  option      Option   @relation(fields: [optionId], references: [id])
+  status      String   @default("draft") // draft | approved | cancelled
+  steps       Json
+  contactIds  String[]
+  approvedBy  String?
+  approvedAt  DateTime?
+  createdAt   DateTime @default(now())
+  campaign    Campaign?
+}
+
+model Campaign {
+  id            String   @id @default(cuid())
+  planId        String   @unique
+  plan          Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id])
+  status        String   @default("waiting_for_mailboxes") // waiting_for_mailboxes | active | paused | done
+  createdAt     DateTime @default(now())
+  enrollments   Enrollment[]
+}
+
+model Enrollment {
+  id          String   @id @default(cuid())
+  campaignId  String
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactId   String
+  contact     Contact  @relation(fields: [contactId], references: [id])
+  mailboxId   String?
+  mailbox     Mailbox? @relation(fields: [mailboxId], references: [id])
+  nextStep    Int      @default(0)
+  nextSendAt  DateTime?
+  status      String   @default("active") // active | replied | bounced | opted_out | done
+  messages    OutboundMessage[]
+}
+
+model OutboundMessage {
+  id           String   @id @default(cuid())
+  enrollmentId String
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  stepIndex    Int
+  fromAddress  String
+  toAddress    String
+  subject      String
+  body         String
+  mode         String   // dry_run | sent | failed
+  error        String?
+  createdAt    DateTime @default(now())
+}
+
+// Lookalike sending domains, one pool per product (getaircall.com, tryaircall.com, ...).
+model SendingDomain {
+  id            String   @id @default(cuid())
+  domain        String   @unique
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id])
+  status        String   @default("proposed") // proposed | purchase_requested | active | retired
+  dnsVerified   Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  mailboxes     Mailbox[]
+}
+
+model Mailbox {
+  id              String   @id @default(cuid())
+  address         String   @unique
+  senderName      String
+  domainId        String
+  domain          SendingDomain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  status          String   @default("pending") // pending | warming | ready | paused
+  warmupStartedAt DateTime?
+  warmupDays      Int      @default(21)
+  dailyCap        Int      @default(40)
+  sentToday       Int      @default(0)
+  sentTodayDate   String?
+  bounceRate      Float    @default(0)
+  spamRate        Float    @default(0)
+  smtpHost        String?
+  smtpPort        Int?
+  smtpUser        String?
+  smtpPassEnv     String?  // name of the env var that holds the password; never the secret itself
+  enrollments     Enrollment[]
+}
+
+// Anything that spends money or sends email waits here for a human.
+model Approval {
+  id          String   @id @default(cuid())
+  kind        String   // domain_purchase | mailbox_create | campaign_launch | enrichment
+  refId       String
+  title       String
+  detail      String
+  costNote    String?
+  status      String   @default("pending") // pending | approved | rejected | done
+  decidedBy   String?
+  decidedAt   DateTime?
+  createdAt   DateTime @default(now())
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  kind      String
+  message   String
+  refId     String?
+  createdAt DateTime @default(now())
+}
+
+model Setting {
+  key   String @id
+  value String
+}

@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+.card { @apply rounded-xl border border-neutral-800 bg-neutral-950 p-4; }
+.btn { @apply rounded-md bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-900 hover:bg-white disabled:opacity-50; }
+.btn-ghost { @apply rounded-md border border-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-800; }
+.input { @apply w-full rounded-md border border-neutral-700 bg-neutral-900 p-2 text-sm; }
+.label { @apply text-xs uppercase tracking-wide text-neutral-500; }
+.pill { @apply rounded-full px-2 py-0.5 text-xs font-medium; }
